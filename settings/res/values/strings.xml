@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">Customization</string>
+    <string name="app_summary">Device settings for the Note 10.1</string>
+
+    <string name="performance_category">Performance</string>
+    <string name="chrome_cmdline_enabled_title">Chrome command line flags</string>
+    <string name="chrome_cmdline_enabled_summary">Start Chrome with the flags below. The default makes Chrome use OpenGL ES 2.0, which it needs for hardware rendering on this device. Does not affect other browsers.</string>
+    <string name="chrome_cmdline_title">Flags</string>
+    <string name="chrome_cmdline_dialog_message">Leave empty to restore the default.</string>
+    <string name="chrome_cmdline_too_long">Flags are limited to %1$d characters</string>
+</resources>

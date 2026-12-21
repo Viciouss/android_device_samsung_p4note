@@ -1,0 +1,17 @@
+service p4note-chrome-cmdline /system/bin/sh /system_ext/bin/p4note-chrome-cmdline.sh
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+# The properties are unset until the user changes something in
+# P4noteSettings, so the defaults have to be applied on every boot
+on property:sys.boot_completed=1
+    start p4note-chrome-cmdline
+
+on property:persist.sys.p4note.chrome_cmdline_enabled=*
+    start p4note-chrome-cmdline
+
+on property:persist.sys.p4note.chrome_cmdline=*
+    start p4note-chrome-cmdline

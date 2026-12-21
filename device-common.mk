@@ -70,6 +70,10 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/permissions/permissions-system_ext-p4note.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/permissions-system_ext-p4note.xml \
 
+## device settings
+PRODUCT_PACKAGES += \
+    P4noteSettings \
+
 # Use the default charger mode images
 PRODUCT_PACKAGES += \
     charger_res_images \

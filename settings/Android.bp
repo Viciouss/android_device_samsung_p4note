@@ -1,0 +1,34 @@
+android_app {
+    name: "P4noteSettings",
+
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    manifest: "AndroidManifest.xml",
+
+    static_libs: [
+        "org.lineageos.settings.resources",
+    ],
+
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+
+    required: [
+        "p4note-chrome-cmdline.sh",
+        "p4note-settings.rc",
+    ],
+}
+
+sh_binary {
+    name: "p4note-chrome-cmdline.sh",
+    src: "p4note-chrome-cmdline.sh",
+    filename: "p4note-chrome-cmdline.sh",
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "p4note-settings.rc",
+    src: "p4note-settings.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}
