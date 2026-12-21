@@ -99,6 +99,17 @@ std::shared_ptr<MediaPipeline> MediaPipeline::Create(
     }
 
     pipeline->capture_path_ = capture->devnode;
+    if (!config.focus_entity.empty()) {
+      // Not fatal: the camera works without it, with the lens at infinity.
+      const Entity* focus = pipeline->FindEntity(config.focus_entity);
+      if (focus && !focus->devnode.empty()) {
+        pipeline->focus_path_ = focus->devnode;
+      } else {
+        HAL_LOGE("%s: '%s' has no subdevice node, no autofocus.",
+                 config.name.c_str(),
+                 config.focus_entity.c_str());
+      }
+    }
     HAL_LOGI("%s: capturing from %s (media device /dev/media%d).",
              config.name.c_str(),
              pipeline->capture_path_.c_str(),

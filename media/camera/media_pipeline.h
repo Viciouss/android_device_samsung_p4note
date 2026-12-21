@@ -91,6 +91,10 @@ struct PipelineConfig {
   // sysfs directory of the LED class device of the flash next to this
   // sensor, or empty if there is none. Used as the torch.
   std::string flash_led;
+  // Media entity of the subdevice whose V4L2_CID_AUTO_FOCUS_* controls move
+  // the lens, or empty for a fixed focus camera. Capture nodes behind the
+  // media controller don't inherit the controls of the sensor.
+  std::string focus_entity;
 };
 
 // The cameras of this device, in camera id order (see pipeline_configs.cpp).
@@ -123,6 +127,9 @@ class MediaPipeline {
   int64_t max_frame_duration_ns() const { return config_.max_frame_duration_ns; }
   bool reopen_to_restart() const { return config_.reopen_to_restart; }
   const std::string& flash_led() const { return config_.flash_led; }
+  // Path of the subdevice node with the autofocus controls, e.g.
+  // /dev/v4l-subdev8. Empty if the camera has none.
+  const std::string& focus_path() const { return focus_path_; }
 
  private:
   struct Entity {
@@ -148,6 +155,7 @@ class MediaPipeline {
   android::base::unique_fd media_fd_;
   std::vector<Entity> entities_;
   std::string capture_path_;
+  std::string focus_path_;
 
   MediaPipeline(const MediaPipeline&) = delete;
   MediaPipeline& operator=(const MediaPipeline&) = delete;

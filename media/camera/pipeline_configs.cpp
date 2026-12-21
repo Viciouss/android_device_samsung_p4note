@@ -62,6 +62,8 @@ const std::vector<PipelineConfig>& GetPipelineConfigs() {
           // SGM3140 (leds-sgm3140). Its brightness switches torch mode,
           // which has no timeout, unlike the flash strobe.
           "/sys/class/leds/white:flash",
+          // The sensor drives the VCM of the lens itself.
+          "ISX012",
       },
       // Front: S5K6A3 -> s5p-mipi-csis.1 -> FIMC-LITE.1 -> FIMC-IS-ISP
       //        -> FIMC.1

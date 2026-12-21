@@ -75,6 +75,14 @@ class V4L2Wrapper {
   virtual int SetControl(uint32_t control_id,
                          int32_t desired,
                          int32_t* result = nullptr);
+  // The same for the autofocus controls, which are on the subdevice of the
+  // sensor instead of the capture node. These return a negative errno.
+  virtual bool HasFocusControl(uint32_t control_id);
+  virtual int GetFocusControl(uint32_t control_id, int32_t* value);
+  virtual int SetFocusControl(uint32_t control_id, int32_t value);
+  // Changes with every connection to the device. The sensor is powered down
+  // between them and comes back with its lens parked.
+  uint32_t focus_session() const { return focus_session_; }
   // Manage format.
   virtual int GetFormats(std::set<uint32_t>* v4l2_formats);
   virtual int GetQualifiedFormats(std::vector<uint32_t>* v4l2_formats);
@@ -151,6 +159,11 @@ class V4L2Wrapper {
   std::shared_ptr<MediaPipeline> pipeline_;
   // The opened device fd.
   android::base::unique_fd device_fd_;
+  // The subdevice with the autofocus controls, if the pipeline has one. Open
+  // for as long as the device is connected.
+  android::base::unique_fd focus_fd_;
+  std::mutex focus_lock_;
+  std::atomic<uint32_t> focus_session_{0};
   // The underlying gralloc module.
   // std::unique_ptr<V4L2Gralloc> gralloc_;
   // Whether or not the device supports the extended control query.

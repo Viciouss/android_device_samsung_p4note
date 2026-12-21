@@ -21,6 +21,7 @@
 
 #include <camera/CameraMetadata.h>
 #include "common.h"
+#include "focus_control.h"
 #include "format_metadata_factory.h"
 #include "metadata/boottime_state_delegate.h"
 #include "metadata/control.h"
@@ -39,6 +40,9 @@ const int64_t kV4L2ExposureTimeStepNs = 100000;
 const int32_t kV4L2SensitivityDenominator = 1000;
 // Generously allow up to 6MB (the largest size on the RPi Camera is about 5MB).
 const size_t kV4L2MaxJpegSize = 6000000;
+// Closest focus of a lens with autofocus, in diopters (10 cm, the macro range
+// of the ISX012 module). A rough figure: the focus distance is uncalibrated.
+const float kMinimumFocusDistance = 10.0;
 
 int GetV4L2Metadata(std::shared_ptr<V4L2Wrapper> device,
                     uint8_t facing,
@@ -58,6 +62,8 @@ int GetV4L2Metadata(std::shared_ptr<V4L2Wrapper> device,
   // TODO(b/30035628): Add states.
 
   PartialMetadataSet components;
+
+  const bool has_autofocus = FocusControl::IsSupported(device);
 
   components.insert(NoEffectMenuControl<uint8_t>(
       ANDROID_COLOR_CORRECTION_ABERRATION_MODE,
@@ -89,28 +95,28 @@ int GetV4L2Metadata(std::shared_ptr<V4L2Wrapper> device,
   components.insert(std::unique_ptr<PartialMetadataInterface>(
       new Property<camera_metadata_rational_t>(
           ANDROID_CONTROL_AE_COMPENSATION_STEP, kAeCompensationUnit)));
-  // TODO(b/31021522): Autofocus subcomponent.
-  components.insert(
-      NoEffectMenuControl<uint8_t>(ANDROID_CONTROL_AF_MODE,
-                                   ANDROID_CONTROL_AF_AVAILABLE_MODES,
-                                   {ANDROID_CONTROL_AF_MODE_OFF}));
-  // TODO(b/31021522): Should read autofocus state from
-  // V4L2_CID_AUTO_FOCUS_STATUS bitmask. The framework gets a little more
-  // complex than that does; there's a whole state-machine table in
-  // the docs (system/media/camera/docs/docs.html).
-  components.insert(FixedState<uint8_t>(ANDROID_CONTROL_AF_STATE,
-                                        ANDROID_CONTROL_AF_STATE_INACTIVE));
-  // TODO(b/31022735): Correctly implement AE & AF triggers that
-  // actually do something. These no effect triggers are even worse than most
-  // of the useless controls in this class, since technically they should
-  // revert back to IDLE eventually after START/CANCEL, but for now they won't
-  // unless IDLE is requested.
-  components.insert(
-      NoEffectMenuControl<uint8_t>(ANDROID_CONTROL_AF_TRIGGER,
-                                   DO_NOT_REPORT_OPTIONS,
-                                   {ANDROID_CONTROL_AF_TRIGGER_IDLE,
-                                    ANDROID_CONTROL_AF_TRIGGER_START,
-                                    ANDROID_CONTROL_AF_TRIGGER_CANCEL}));
+  if (has_autofocus) {
+    // AF mode, trigger and state, and the lens state.
+    components.insert(std::make_unique<FocusControl>(device));
+  } else {
+    components.insert(
+        NoEffectMenuControl<uint8_t>(ANDROID_CONTROL_AF_MODE,
+                                     ANDROID_CONTROL_AF_AVAILABLE_MODES,
+                                     {ANDROID_CONTROL_AF_MODE_OFF}));
+    components.insert(FixedState<uint8_t>(ANDROID_CONTROL_AF_STATE,
+                                          ANDROID_CONTROL_AF_STATE_INACTIVE));
+    // TODO(b/31022735): Correctly implement AE & AF triggers that
+    // actually do something. These no effect triggers are even worse than
+    // most of the useless controls in this class, since technically they
+    // should revert back to IDLE eventually after START/CANCEL, but for now
+    // they won't unless IDLE is requested.
+    components.insert(
+        NoEffectMenuControl<uint8_t>(ANDROID_CONTROL_AF_TRIGGER,
+                                     DO_NOT_REPORT_OPTIONS,
+                                     {ANDROID_CONTROL_AF_TRIGGER_IDLE,
+                                      ANDROID_CONTROL_AF_TRIGGER_START,
+                                      ANDROID_CONTROL_AF_TRIGGER_CANCEL}));
+  }
   components.insert(NoEffectMenuControl<uint8_t>(
       ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER,
       DO_NOT_REPORT_OPTIONS,
@@ -358,17 +364,29 @@ int GetV4L2Metadata(std::shared_ptr<V4L2Wrapper> device,
   // fixed-focus it meets expectations. Framework may allow
   // setting any value and expect it to be clamped to 0, in which
   // case this will have unexpected behavior (failing on non-0 settings).
-  components.insert(
-      NoEffectMenuControl<float>(ANDROID_LENS_FOCUS_DISTANCE,
-                                 ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE,
-                                 {0}));
+  if (has_autofocus) {
+    // The sensor focuses by itself and takes no distance, so any requested
+    // one is accepted and ignored.
+    components.insert(
+        NoEffectOptionlessControl<float>(ANDROID_LENS_FOCUS_DISTANCE, 0));
+    components.insert(std::make_unique<Property<float>>(
+        ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE, kMinimumFocusDistance));
+  } else {
+    components.insert(
+        NoEffectMenuControl<float>(ANDROID_LENS_FOCUS_DISTANCE,
+                                   ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE,
+                                   {0}));
+  }
   // Hypefocal distance doesn't mean much for a fixed-focus uncalibrated device.
   components.insert(std::make_unique<Property<float>>(
       ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE, 0));
 
-  // No way to know when the lens is moving or not in V4L2.
-  components.insert(
-      FixedState<uint8_t>(ANDROID_LENS_STATE, ANDROID_LENS_STATE_STATIONARY));
+  // No way to know when the lens is moving or not in V4L2, other than
+  // during an autofocus search (FocusControl reports that).
+  if (!has_autofocus) {
+    components.insert(
+        FixedState<uint8_t>(ANDROID_LENS_STATE, ANDROID_LENS_STATE_STATIONARY));
+  }
   // No known V4L2 lens shading. But it might be happening,
   // so report FAST/HIGH_QUALITY.
   components.insert(NoEffectMenuControl<uint8_t>(

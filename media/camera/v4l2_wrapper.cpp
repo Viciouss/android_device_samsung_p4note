@@ -103,6 +103,18 @@ int V4L2Wrapper::Connect() {
   device_fd_.reset(fd);
   ++connection_count_;
 
+  if (pipeline_ && !pipeline_->focus_path().empty()) {
+    std::lock_guard<std::mutex> focus_lock(focus_lock_);
+    ++focus_session_;
+    focus_fd_.reset(
+        TEMP_FAILURE_RETRY(open(pipeline_->focus_path().c_str(), O_RDWR)));
+    if (focus_fd_.get() < 0) {
+      // The camera still works, just without autofocus.
+      HAL_LOGE("failed to open %s (%s)", pipeline_->focus_path().c_str(),
+               strerror(errno));
+    }
+  }
+
   // Check if this connection has the extended control query capability.
   v4l2_query_ext_ctrl query;
   query.id = V4L2_CTRL_FLAG_NEXT_CTRL | V4L2_CTRL_FLAG_NEXT_COMPOUND;
@@ -140,6 +152,10 @@ void V4L2Wrapper::Disconnect() {
   }
 
   device_fd_.reset(-1);  // Includes close().
+  {
+    std::lock_guard<std::mutex> focus_lock(focus_lock_);
+    focus_fd_.reset(-1);
+  }
   streaming_ = false;
   streamed_since_open_ = false;
   format_.reset();
@@ -386,6 +402,44 @@ int V4L2Wrapper::QueryControl(uint32_t control_id,
       break;
   }
 
+  return 0;
+}
+
+bool V4L2Wrapper::HasFocusControl(uint32_t control_id) {
+  std::lock_guard<std::mutex> lock(focus_lock_);
+  if (focus_fd_.get() < 0) {
+    return false;
+  }
+  v4l2_queryctrl query;
+  memset(&query, 0, sizeof(query));
+  query.id = control_id;
+  return TEMP_FAILURE_RETRY(ioctl(focus_fd_.get(), VIDIOC_QUERYCTRL, &query)) ==
+             0 &&
+         !(query.flags & V4L2_CTRL_FLAG_DISABLED);
+}
+
+int V4L2Wrapper::GetFocusControl(uint32_t control_id, int32_t* value) {
+  std::lock_guard<std::mutex> lock(focus_lock_);
+  if (focus_fd_.get() < 0) {
+    return -ENODEV;
+  }
+  v4l2_control control{control_id, 0};
+  if (TEMP_FAILURE_RETRY(ioctl(focus_fd_.get(), VIDIOC_G_CTRL, &control)) < 0) {
+    return -errno;
+  }
+  *value = control.value;
+  return 0;
+}
+
+int V4L2Wrapper::SetFocusControl(uint32_t control_id, int32_t value) {
+  std::lock_guard<std::mutex> lock(focus_lock_);
+  if (focus_fd_.get() < 0) {
+    return -ENODEV;
+  }
+  v4l2_control control{control_id, value};
+  if (TEMP_FAILURE_RETRY(ioctl(focus_fd_.get(), VIDIOC_S_CTRL, &control)) < 0) {
+    return -errno;
+  }
   return 0;
 }
 

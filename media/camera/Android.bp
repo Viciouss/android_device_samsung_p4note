@@ -39,6 +39,7 @@ cc_library_shared {
         "arc/jpeg_compressor.cpp",
         "camera.cpp",
         "capture_request.cpp",
+        "focus_control.cpp",
         "format_metadata_factory.cpp",
         "media_pipeline.cpp",
         "metadata/boottime_state_delegate.cpp",
