@@ -243,6 +243,12 @@ int AddFormatComponents(
             fps_ranges.end()) {
           fps_ranges.push_back({min_fps, max_fps});
         }
+        // LIMITED devices must also list the fixed {max, max} range.
+        if (std::find(fps_ranges.begin(), fps_ranges.end(),
+                      std::array<int32_t, 2>{max_fps, max_fps}) ==
+            fps_ranges.end()) {
+          fps_ranges.push_back({max_fps, max_fps});
+        }
       }
     }
   }
