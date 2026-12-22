@@ -8,9 +8,9 @@ PRODUCT_MAKEFILES := \
 
 
 COMMON_LUNCH_CHOICES := \
-	lineage_n8000-userdebug \
-	lineage_n8010-userdebug \
-	lineage_n8020-userdebug \
-	n8000-userdebug \
-	n8010-userdebug \
-	n8020-userdebug
+	lineage_n8000-cp2a-userdebug \
+	lineage_n8010-cp2a-userdebug \
+	lineage_n8020-cp2a-userdebug \
+	n8000-cp2a-userdebug \
+	n8010-cp2a-userdebug \
+	n8020-cp2a-userdebug
