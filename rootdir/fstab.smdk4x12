@@ -18,8 +18,8 @@
 /dev/block/platform/soc/12550000.mmc/by-name/RECOVERY           /recovery       emmc            defaults                           recoveryonly
 /dev/block/platform/soc/12550000.mmc/by-name/RADIO              /modem          emmc            defaults                           recoveryonly
 
-/devices/platform/soc/12530000.sdhci/mmc_host/mmc*              auto            auto            defaults                           voldmanaged=sdcard1:auto,encryptable=userdata
-/devices/platform/soc/12480000.hsotg/usb*                       auto            auto            defaults                           voldmanaged=usb:auto
+/devices/platform/soc/12530000.mmc/mmc_host/mmc*              auto            auto            defaults                           voldmanaged=sdcard1:auto,encryptable=userdata
+/devices/platform/soc/12480000.usb/usb*                       auto            auto            defaults                           voldmanaged=usb:auto
 
 # BOTA0     -> /dev/mmcblk2p1  (    4 MB)
 # BOTA1     -> /dev/mmcblk2p2  (    4 MB)
