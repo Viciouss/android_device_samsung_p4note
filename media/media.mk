@@ -5,6 +5,15 @@ PRODUCT_SOONG_NAMESPACES += external/v4l2_codec2
 PRODUCT_PACKAGES += \
     android.hardware.media.c2-service-v4l2
 
+# The v4l2_codec2 service is AIDL only, the framework defaults to HIDL
+PRODUCT_VENDOR_PROPERTIES += \
+    media.c2.hal.selection=aidl
+
+# v4l2_codec2 only registers the codecs enabled here
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.vendor.v4l2_codec2.decoder.supported.h264=true \
+    ro.vendor.v4l2_codec2.encoder.supported.h264=true
+
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml \
     $(LOCAL_PATH)/media_codecs_v4l2.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_v4l2.xml \
