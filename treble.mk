@@ -23,8 +23,7 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 # DRM
 PRODUCT_PACKAGES += \
-    android.hardware.drm@1.3-impl \
-    android.hardware.drm@1.3-service \
+    android.hardware.drm-service-lazy.clearkey \
 
 # Health
 PRODUCT_PACKAGES += \
