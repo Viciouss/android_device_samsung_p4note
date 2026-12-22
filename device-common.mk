@@ -11,7 +11,6 @@ PRODUCT_PACKAGES += \
     WallpaperPicker2 \
     Gallery2 \
     Contacts \
-    Email \
     HTMLViewer \
     Music
 
@@ -101,10 +100,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
 
 ## other properties
 PRODUCT_SHIPPING_API_LEVEL := 31
-
-## treble
-PRODUCT_PACKAGES += \
-	vndk_package \
 
 # local includes
 $(call inherit-product,$(LOCAL_PATH)/audio/audio.mk)

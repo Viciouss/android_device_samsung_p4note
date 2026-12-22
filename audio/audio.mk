@@ -19,8 +19,7 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     tinycap \
     tinymix \
-    tinypcminfo \
-    tinyalsa
+    tinypcminfo
 
 # A2DP
 PRODUCT_PACKAGES += \
