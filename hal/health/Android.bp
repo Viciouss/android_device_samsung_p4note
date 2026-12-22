@@ -1,35 +1,24 @@
-cc_library_shared {
-    name: "android.hardware.health@2.1-impl-p4note",
-    stem: "android.hardware.health@2.0-impl-2.1-p4note",
-
-    // Install to vendor and recovery.
-    proprietary: true,
-    recovery_available: true,
-
+cc_defaults {
+    name: "android.hardware.health-service.p4note-defaults",
     relative_install_path: "hw",
-    init_rc: ["android.hardware.health@2.1-impl-p4note.rc"],
+    vintf_fragments: ["android.hardware.health-service.p4note.xml"],
+    defaults: ["libhealth_aidl_impl_user"],
+    static_libs: ["libhealth_aidl_impl"],
+    srcs: ["HealthImpl.cpp"],
+}
 
-    shared_libs: [
-        "libbase",
-        "libcutils",
-        "libhidlbase",
-        "liblog",
-        "libutils",
-        "android.hardware.health@2.1",
-        "android.hardware.health@2.0",
-    ],
+cc_binary {
+    name: "android.hardware.health-service.p4note",
+    vendor: true,
+    defaults: ["android.hardware.health-service.p4note-defaults"],
+    init_rc: ["android.hardware.health-service.p4note.rc"],
+    overrides: ["charger"],
+}
 
-    static_libs: [
-        "android.hardware.health@1.0-convert",
-        "libbatterymonitor",
-        "libhealthloop",
-        "libhealth2impl",
-    ],
-
-    srcs: [
-        "HealthImpl.cpp",
-    ],
-
-    // No vintf_fragments because both -impl and -service should have been
-    // installed.
+cc_binary {
+    name: "android.hardware.health-service.p4note_recovery",
+    recovery: true,
+    defaults: ["android.hardware.health-service.p4note-defaults"],
+    init_rc: ["android.hardware.health-service.p4note_recovery.rc"],
+    overrides: ["charger.recovery"],
 }

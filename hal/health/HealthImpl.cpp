@@ -1,31 +1,37 @@
 #define LOG_TAG "health-p4note"
 
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+
 #include <memory>
+#include <optional>
 #include <string_view>
 
+#include <android-base/logging.h>
+#include <android/binder_interface_utils.h>
+#include <health-impl/Health.h>
 #include <health/utils.h>
-#include <health2impl/Health.h>
-#include <hidl/Status.h>
 
-#include <android/hardware/health/2.1/types.h>
-#include <cutils/klog.h>
+#ifndef CHARGER_FORCE_NO_UI
+#define CHARGER_FORCE_NO_UI 0
+#endif
 
-using ::android::sp;
-using ::android::hardware::Return;
-using ::android::hardware::Void;
-using ::android::hardware::health::InitHealthdConfig;
-using ::android::hardware::health::V1_0::BatteryStatus;
-using ::android::hardware::health::V2_0::Result;
-using ::android::hardware::health::V2_1::IHealth;
-using ::android::hidl::base::V1_0::IBase;
+#if !CHARGER_FORCE_NO_UI
+#include <health-impl/ChargerUtils.h>
+#endif
 
-using namespace std::literals;
+using aidl::android::hardware::health::BatteryCapacityLevel;
+using aidl::android::hardware::health::BatteryStatus;
+using aidl::android::hardware::health::HalHealthLoop;
+using aidl::android::hardware::health::Health;
+using aidl::android::hardware::health::HealthInfo;
+using aidl::android::hardware::health::IHealth;
 
-namespace android {
-namespace hardware {
-namespace health {
-namespace V2_1 {
-namespace implementation {
+#if !CHARGER_FORCE_NO_UI
+using aidl::android::hardware::health::charger::ChargerCallback;
+using aidl::android::hardware::health::charger::ChargerModeMain;
+#endif
 
 #define CHARGER_SYSFS_PATH "/sys/class/power_supply/smb347-usb/"
 #define CHARGER_STATUS_SYSFS_PATH CHARGER_SYSFS_PATH "status"
@@ -37,270 +43,167 @@ namespace implementation {
 #define BATTERY_CURRENT_AVG BATTERY_SYSFS_PATH "current_avg"
 #define BATTERY_CAPACITY BATTERY_SYSFS_PATH "capacity"
 #define BATTERY_CHARGE_FULL BATTERY_SYSFS_PATH "charge_full"
-#define BATTERY_CYCLE_COUNT BATTERY_SYSFS_PATH "cycle_count"
-#define BATTERY_TECHNOLOGY BATTERY_SYSFS_PATH "technology"
-#define BATTERY_TEMP BATTERY_SYSFS_PATH "temp"
-#define BATTERY_VOLTAGE_NOW BATTERY_SYSFS_PATH "voltage_now"
-#define BATTERY_PRESENT BATTERY_SYSFS_PATH "present"
-#define BATTERY_STATUS BATTERY_SYSFS_PATH "status"
-#define BATTERY_HEALTH BATTERY_SYSFS_PATH "health"
 
-// android::hardware::health::V2_1::implementation::Health implements most
-// defaults. Uncomment functions that you need to override.
-class HealthImpl : public Health {
-  public:
-    HealthImpl(std::unique_ptr<healthd_config>&& config)
-        : Health(std::move(config)) {}
+namespace {
 
-    // A subclass can override this if these information should be retrieved
-    // differently.
-    Return<void> getChargeCounter(getChargeCounter_cb _hidl_cb) override;
-    Return<void> getCurrentNow(getCurrentNow_cb _hidl_cb) override;
-    Return<void> getCurrentAverage(getCurrentAverage_cb _hidl_cb) override;
-    Return<void> getCapacity(getCapacity_cb _hidl_cb) override;
-    // Return<void> getEnergyCounter(getEnergyCounter_cb _hidl_cb) override;
-    Return<void> getChargeStatus(getChargeStatus_cb _hidl_cb) override;
-    // Return<void> getStorageInfo(getStorageInfo_cb _hidl_cb) override;
-    // Return<void> getDiskStats(getDiskStats_cb _hidl_cb) override;
-    // Return<void> getHealthInfo(getHealthInfo_cb _hidl_cb) override;
-
-    // Functions introduced in Health HAL 2.1.
-    Return<void> getHealthConfig(getHealthConfig_cb _hidl_cb) override;
-    Return<void> getHealthInfo_2_1(getHealthInfo_2_1_cb _hidl_cb) override;
-   
-    Return<void> shouldKeepScreenOn(shouldKeepScreenOn_cb _hidl_cb) override;
-
-  protected:
-    // A subclass can override this to modify any health info object before
-    // returning to clients. This is similar to healthd_board_battery_update().
-    // By default, it does nothing.
-    void UpdateHealthInfo(HealthInfo* health_info) override;
-};
-
-static int read_sysfs(const char *path, char *buf, size_t size) {
-    char *cp = NULL;
+static int read_sysfs(const char* path, char* buf, size_t size) {
+    char* cp = NULL;
     int fd = open(path, O_RDONLY);
     if (fd == -1) {
-        KLOG_ERROR(LOG_TAG, "Could not open '%s'\n", path);
+        LOG(ERROR) << "Could not open '" << path << "'";
         return -1;
     }
-    ssize_t count = TEMP_FAILURE_RETRY(read(fd, buf, size));
-    if (count > 0)
-        cp = (char *)memrchr(buf, '\n', count);
+    ssize_t count = TEMP_FAILURE_RETRY(read(fd, buf, size - 1));
+    if (count > 0) {
+        buf[count] = '\0';
+        cp = (char*)memrchr(buf, '\n', count);
+    }
     if (cp)
         *cp = '\0';
-    else
+    else if (count <= 0)
         buf[0] = '\0';
     close(fd);
     return count;
 }
 
-static int read_sysfs_int32_t(const char *path, int32_t *result) {
-  const int SIZE = 16;
-  char buf[SIZE];
-  int ret = read_sysfs(path, buf, SIZE);
-  if (ret > 0) {
-    *result = atol(buf);
-  }
-  return ret;
-}
-
-Return<void> HealthImpl::getChargeCounter(getChargeCounter_cb _hidl_cb)
-{
-  int32_t result = 0;
-  KLOG_INFO(LOG_TAG, "Called getChargeCounter\n");
-  int read = read_sysfs_int32_t(BATTERY_CHARGE_COUNTER, &result);
-  if (read > 0) {
-    KLOG_INFO(LOG_TAG, "getChargeCounter: '%d'\n", result);
-    _hidl_cb(Result::SUCCESS, result);
-  } else {
-    _hidl_cb(Result::UNKNOWN, 0);
-  }
-  return Void();
-}
-
-Return<void> HealthImpl::getCurrentNow(getCurrentNow_cb _hidl_cb) {
-  int32_t result = 0;
-  KLOG_INFO(LOG_TAG, "Called getCurrentNow\n");
-  int read = read_sysfs_int32_t(BATTERY_CURRENT_NOW, &result);
-  if (read > 0) {
-    KLOG_INFO(LOG_TAG, "getCurrentNow: '%d'\n", result);
-    _hidl_cb(Result::SUCCESS, result);
-  } else {
-    _hidl_cb(Result::UNKNOWN, 0);
-  }
-  return Void();
-}
-
-Return<void> HealthImpl::getCurrentAverage(getCurrentAverage_cb _hidl_cb) {
-  int32_t result = 0;
-  KLOG_INFO(LOG_TAG, "Called getCurrentAverage\n");
-  int read = read_sysfs_int32_t(BATTERY_CURRENT_AVG, &result);
-  if (read > 0) {
-    KLOG_INFO(LOG_TAG, "getCurrentAverage: '%d'\n", result);
-    _hidl_cb(Result::SUCCESS, result);
-  } else {
-    _hidl_cb(Result::UNKNOWN, 0);
-  }
-  return Void();
-}
-
-Return<void> HealthImpl::getCapacity(getCapacity_cb _hidl_cb) {
-  int32_t result = 0;
-  KLOG_INFO(LOG_TAG, "Called getCapacity\n");
-  int read = read_sysfs_int32_t(BATTERY_CAPACITY, &result);
-  if (read > 0) {
-    KLOG_INFO(LOG_TAG, "getCapacity: '%d'\n", result);
-    _hidl_cb(Result::SUCCESS, result);
-  } else {
-    _hidl_cb(Result::UNKNOWN, 0);
-  }
-  return Void();
-}
-
-Return<void> HealthImpl::shouldKeepScreenOn(shouldKeepScreenOn_cb _hidl_cb)
-{
-  KLOG_INFO(LOG_TAG, "Called shouldKeepScreenOn\n");
-  _hidl_cb(Result::SUCCESS, false);
-  return Void();
-}
-
-Return<void> HealthImpl::getChargeStatus(getChargeStatus_cb _hidl_cb)
-{
-  const int SIZE = 16;
-  char buf[SIZE];
-  int read = read_sysfs(CHARGER_STATUS_SYSFS_PATH, buf, SIZE);
-  if (read <= 0) {
-    KLOG_INFO(LOG_TAG, "Could not read charger file at '%s'\n", CHARGER_STATUS_SYSFS_PATH);
-    _hidl_cb(Result::UNKNOWN, BatteryStatus::UNKNOWN);
-    return Void();
-  }
-
-  KLOG_INFO(LOG_TAG, "Current device state: '%s'\n", buf);
-  if (std::strcmp("Charging", buf) == 0) {
-    // charger is plugged in, check current to see whether device is charging
-    int32_t result = 0;
-    read = read_sysfs_int32_t(BATTERY_CURRENT_NOW, &result);
-    if (read <= 0) {
-      _hidl_cb(Result::SUCCESS, BatteryStatus::UNKNOWN);
-    } else if (result > 0) {
-      KLOG_INFO(LOG_TAG, "Device is charging\n");
-      _hidl_cb(Result::SUCCESS, BatteryStatus::CHARGING);
-    } else {
-      KLOG_INFO(LOG_TAG, "Device is not charging\n");
-      _hidl_cb(Result::SUCCESS, BatteryStatus::NOT_CHARGING);
+static int read_sysfs_int32_t(const char* path, int32_t* result) {
+    const int SIZE = 16;
+    char buf[SIZE];
+    int ret = read_sysfs(path, buf, SIZE);
+    if (ret > 0) {
+        *result = atol(buf);
     }
-  } else if (std::strcmp("Full", buf) == 0) {
-    KLOG_INFO(LOG_TAG, "Device is full\n");
-    _hidl_cb(Result::SUCCESS, BatteryStatus::FULL);
-  } else if (std::strcmp("Not charging", buf) == 0) {
-    KLOG_INFO(LOG_TAG, "Device is not charging\n");
-    _hidl_cb(Result::SUCCESS, BatteryStatus::NOT_CHARGING);
-  } else if (std::strcmp("Discharging", buf) == 0) {
-    KLOG_INFO(LOG_TAG, "Device is discharging\n");
-    _hidl_cb(Result::SUCCESS, BatteryStatus::DISCHARGING);
-  } else {
-    KLOG_INFO(LOG_TAG, "Unknown charger state\n");
-    _hidl_cb(Result::UNKNOWN, BatteryStatus::UNKNOWN);
-  }
-
-  return Void();
+    return ret;
 }
 
-Return<void> HealthImpl::getHealthConfig(getHealthConfig_cb _hidl_cb) {
-  HealthConfig hconfig;
-
-  KLOG_INFO(LOG_TAG, "Called getHealthConfig\n");
-
-  // HealthConfig is complete
-  hconfig.bootMinCap = 5;
-  hconfig.battery.periodicChoresIntervalFast = 45;
-  hconfig.battery.periodicChoresIntervalSlow = 900;
-  hconfig.battery.batteryStatusPath = BATTERY_STATUS;
-  hconfig.battery.batteryHealthPath = BATTERY_HEALTH;
-  hconfig.battery.batteryPresentPath = BATTERY_PRESENT;
-  hconfig.battery.batteryCapacityPath = BATTERY_CAPACITY;
-  hconfig.battery.batteryVoltagePath = BATTERY_VOLTAGE_NOW;
-  hconfig.battery.batteryTemperaturePath = BATTERY_TEMP;
-  hconfig.battery.batteryTechnologyPath = BATTERY_TECHNOLOGY;
-  hconfig.battery.batteryCurrentNowPath = BATTERY_CURRENT_NOW;
-  hconfig.battery.batteryCurrentAvgPath = BATTERY_CURRENT_AVG;
-  hconfig.battery.batteryChargeCounterPath = BATTERY_CHARGE_COUNTER;
-  hconfig.battery.batteryFullChargePath = BATTERY_CHARGE_FULL;
-  hconfig.battery.batteryCycleCountPath = BATTERY_CYCLE_COUNT;
-
-  _hidl_cb(Result::SUCCESS, hconfig);
-  return Void();
+static ndk::ScopedAStatus read_sysfs_status(const char* path, int32_t* out) {
+    int32_t result = 0;
+    if (read_sysfs_int32_t(path, &result) <= 0) {
+        return ndk::ScopedAStatus::fromServiceSpecificError(IHealth::STATUS_UNKNOWN);
+    }
+    *out = result;
+    return ndk::ScopedAStatus::ok();
 }
 
-Return<void> HealthImpl::getHealthInfo_2_1(getHealthInfo_2_1_cb _hidl_cb)
-{
-  HealthInfo hinfo;
-  KLOG_INFO(LOG_TAG, "Called getHealthInfo_2_1\n");
-  UpdateHealthInfo(&hinfo);
-  _hidl_cb(Result::SUCCESS, hinfo);
-  return Void();
+class HealthImpl : public Health {
+  public:
+    using Health::Health;
+
+    ndk::ScopedAStatus getChargeCounterUah(int32_t* out) override {
+        return read_sysfs_status(BATTERY_CHARGE_COUNTER, out);
+    }
+
+    ndk::ScopedAStatus getCurrentNowMicroamps(int32_t* out) override {
+        return read_sysfs_status(BATTERY_CURRENT_NOW, out);
+    }
+
+    ndk::ScopedAStatus getCurrentAverageMicroamps(int32_t* out) override {
+        return read_sysfs_status(BATTERY_CURRENT_AVG, out);
+    }
+
+    ndk::ScopedAStatus getCapacity(int32_t* out) override {
+        return read_sysfs_status(BATTERY_CAPACITY, out);
+    }
+
+    ndk::ScopedAStatus getChargeStatus(BatteryStatus* out) override;
+
+    std::optional<bool> ShouldKeepScreenOn() override { return false; }
+
+  protected:
+    void UpdateHealthInfo(HealthInfo* health_info) override;
+};
+
+ndk::ScopedAStatus HealthImpl::getChargeStatus(BatteryStatus* out) {
+    const int SIZE = 16;
+    char buf[SIZE];
+    if (read_sysfs(CHARGER_STATUS_SYSFS_PATH, buf, SIZE) <= 0) {
+        LOG(VERBOSE) << "Could not read charger file at '" << CHARGER_STATUS_SYSFS_PATH << "'";
+        *out = BatteryStatus::UNKNOWN;
+        return ndk::ScopedAStatus::fromServiceSpecificError(IHealth::STATUS_UNKNOWN);
+    }
+
+    LOG(VERBOSE) << "Current device state: '" << buf << "'";
+    if (strcmp("Charging", buf) == 0) {
+        // charger is plugged in, check current to see whether device is charging
+        int32_t result = 0;
+        if (read_sysfs_int32_t(BATTERY_CURRENT_NOW, &result) <= 0) {
+            *out = BatteryStatus::UNKNOWN;
+        } else if (result > 0) {
+            *out = BatteryStatus::CHARGING;
+        } else {
+            *out = BatteryStatus::NOT_CHARGING;
+        }
+    } else if (strcmp("Full", buf) == 0) {
+        *out = BatteryStatus::FULL;
+    } else if (strcmp("Not charging", buf) == 0) {
+        *out = BatteryStatus::NOT_CHARGING;
+    } else if (strcmp("Discharging", buf) == 0) {
+        *out = BatteryStatus::DISCHARGING;
+    } else {
+        LOG(VERBOSE) << "Unknown charger state";
+        *out = BatteryStatus::UNKNOWN;
+        return ndk::ScopedAStatus::fromServiceSpecificError(IHealth::STATUS_UNKNOWN);
+    }
+
+    return ndk::ScopedAStatus::ok();
 }
 
 void HealthImpl::UpdateHealthInfo(HealthInfo* hinfo) {
-  KLOG_INFO(LOG_TAG, "Called UpdateHealthInfo\n");
+    // online stays set while the charger is attached, also when it reports
+    // "Full" or "Not charging"
+    int32_t online = 0;
+    int read = read_sysfs_int32_t(CHARGER_ONLINE_SYSFS_PATH, &online);
+    hinfo->chargerUsbOnline = read > 0 && online;
 
-  // online stays set while the charger is attached, also when it reports
-  // "Full" or "Not charging"
-  int32_t online = 0;
-  int read = read_sysfs_int32_t(CHARGER_ONLINE_SYSFS_PATH, &online);
-  hinfo->legacy.legacy.chargerUsbOnline = read > 0 && online;
-  KLOG_INFO(LOG_TAG, "Charger online: %d\n", hinfo->legacy.legacy.chargerUsbOnline);
+    hinfo->batteryPresent = true;
 
-  hinfo->legacy.legacy.batteryPresent = true;
-  KLOG_INFO(LOG_TAG, "Battery present\n");
+    int32_t result = 0;
+    read = read_sysfs_int32_t(BATTERY_CAPACITY, &result);
+    hinfo->batteryLevel = result;
+    if (read > 0) {
+        if (result <= 3) hinfo->batteryCapacityLevel = BatteryCapacityLevel::CRITICAL;
+        else if (result <= 15) hinfo->batteryCapacityLevel = BatteryCapacityLevel::LOW;
+        else if (result >= 99) hinfo->batteryCapacityLevel = BatteryCapacityLevel::FULL;
+        else if (result >= 80) hinfo->batteryCapacityLevel = BatteryCapacityLevel::HIGH;
+        else hinfo->batteryCapacityLevel = BatteryCapacityLevel::NORMAL;
+    } else {
+        hinfo->batteryCapacityLevel = BatteryCapacityLevel::UNKNOWN;
+    }
 
-  int32_t result = 0;
-  read = read_sysfs_int32_t(BATTERY_CAPACITY, &result);
-  hinfo->legacy.legacy.batteryLevel = result;
-  KLOG_INFO(LOG_TAG, "Battery capacity: %d\n", result);
-  if (read > 0) {
-    if (result <= 3) hinfo->batteryCapacityLevel = BatteryCapacityLevel::CRITICAL;
-    else if (result <= 15) hinfo->batteryCapacityLevel = BatteryCapacityLevel::LOW;
-    else if (result >= 99) hinfo->batteryCapacityLevel = BatteryCapacityLevel::FULL;
-    else if (result >= 80) hinfo->batteryCapacityLevel = BatteryCapacityLevel::HIGH;
-    else hinfo->batteryCapacityLevel = BatteryCapacityLevel::NORMAL;
-  } else {
-    hinfo->batteryCapacityLevel = BatteryCapacityLevel::UNKNOWN;
-  }
+    result = 0;
+    read_sysfs_int32_t(BATTERY_CURRENT_AVG, &result);
+    hinfo->batteryCurrentAverageMicroamps = result;
 
-  KLOG_INFO(LOG_TAG, "Battery capacity level is: %d\n", hinfo->batteryCapacityLevel);
+    result = 0;
+    read_sysfs_int32_t(BATTERY_CHARGE_FULL, &result);
+    hinfo->batteryFullChargeDesignCapacityUah = result;
 
-  result = 0;
-  read = read_sysfs_int32_t(BATTERY_CURRENT_AVG, &result);
-  hinfo->legacy.batteryCurrentAverage = result;
-
-  KLOG_INFO(LOG_TAG, "Battery current avg is: %d\n", result);
-
-  result = 0;
-  read = read_sysfs_int32_t(BATTERY_CHARGE_FULL, &result);
-  hinfo->batteryFullChargeDesignCapacityUah = result;
-
-  KLOG_INFO(LOG_TAG, "Battery design capacity Uah is: %d\n", result);
-
-  hinfo->batteryChargeTimeToFullNowSeconds = -1;
+    hinfo->batteryChargeTimeToFullNowSeconds = -1;
 }
 
-}  // namespace implementation
-}  // namespace V2_1
-}  // namespace health
-}  // namespace hardware
-}  // namespace android
+}  // namespace
 
-extern "C" IHealth* HIDL_FETCH_IHealth(const char* instance) {
-    using ::android::hardware::health::V2_1::implementation::HealthImpl;
-    if (instance != "default"sv) {
-        return nullptr;
-    }
+static constexpr const char* gInstanceName = "default";
+static constexpr std::string_view gChargerArg{"--charger"};
+
+int main(int argc, char** argv) {
+#ifdef __ANDROID_RECOVERY__
+    android::base::InitLogging(argv, android::base::KernelLogger);
+#endif
+
     auto config = std::make_unique<healthd_config>();
-    InitHealthdConfig(config.get());
+    ::android::hardware::health::InitHealthdConfig(config.get());
+    auto binder = ndk::SharedRefBase::make<HealthImpl>(gInstanceName, std::move(config));
 
-    // healthd_board_init(config.get());
+    if (argc >= 2 && argv[1] == gChargerArg) {
+#if !CHARGER_FORCE_NO_UI
+        return ChargerModeMain(binder, std::make_shared<ChargerCallback>(binder));
+#endif
+        LOG(INFO) << "Starting charger mode without UI.";
+    } else {
+        LOG(INFO) << "Starting health HAL.";
+    }
 
-    return new HealthImpl(std::move(config));
+    auto hal_health_loop = std::make_shared<HalHealthLoop>(binder, binder);
+    return hal_health_loop->StartLoop();
 }

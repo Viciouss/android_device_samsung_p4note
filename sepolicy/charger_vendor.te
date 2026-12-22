@@ -1,0 +1,3 @@
+#============= charger_vendor ==============
+# charger mode reads the battery and charger nodes like the health HAL
+allow charger_vendor sysfs:file { open read };
