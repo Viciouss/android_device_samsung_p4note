@@ -18,7 +18,6 @@
 #define ANDROID_HARDWARE_USB_V1_0_USB_H
 
 #include <android/hardware/usb/1.0/IUsb.h>
-#include <android/system/suspend/1.0/ISystemSuspend.h>
 #include <hidl/MQDescriptor.h>
 #include <hidl/Status.h>
 #include <utils/Log.h>
@@ -46,9 +45,6 @@ using ::android::hardware::hidl_string;
 using ::android::hardware::hidl_vec;
 using ::android::hardware::Return;
 using ::android::hardware::Void;
-using ::android::system::suspend::V1_0::ISystemSuspend;
-using ::android::system::suspend::V1_0::IWakeLock;
-using ::android::system::suspend::V1_0::WakeLockType;
 using ::android::sp;
 
 struct Usb : public IUsb {

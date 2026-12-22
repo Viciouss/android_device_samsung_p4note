@@ -31,6 +31,6 @@ cc_binary {
         "libutils",
         "libhardware",
         "android.hardware.usb@1.0",
-        "android.system.suspend@1.0",
+        "libpower",
     ],
 }

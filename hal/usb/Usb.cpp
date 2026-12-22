@@ -27,6 +27,11 @@
 #include <android-base/logging.h>
 #include <utils/Errors.h>
 #include <utils/StrongPointer.h>
+#include <wakelock/wakelock.h>
+
+#include <memory>
+#include <mutex>
+#include <optional>
 
 #include "Usb.h"
 
@@ -43,7 +48,8 @@ const std::string VARIABLE_DELIM = "=";
 volatile bool destroyThread;
 
 static std::mutex gSuspendMutex;
-static sp<IWakeLock> gSuspendBlocker = nullptr;
+// WakeLock is neither copyable nor movable, so construct it in place on the heap.
+static std::unique_ptr<std::optional<android::wakelock::WakeLock>> gSuspendBlocker;
 
 Return<void> Usb::switchRole(const hidl_string &portName __unused,
                              const PortRole &newRole __unused) {
@@ -51,21 +57,16 @@ Return<void> Usb::switchRole(const hidl_string &portName __unused,
     return Void();
 }
 
-static const sp<ISystemSuspend>& getSystemSuspendServiceOnce() {
-    static sp<ISystemSuspend> suspendService = ISystemSuspend::getService();
-    return suspendService;
-}
-
 static int acquire_wake_lock() {
-    const auto& suspendService = getSystemSuspendServiceOnce();
-    if (!suspendService) {
-        ALOGE("ISystemSuspend::getService() failed.");
-        return -1;
-    }
-
     std::lock_guard<std::mutex> l{gSuspendMutex};
     if (!gSuspendBlocker) {
-        gSuspendBlocker = suspendService->acquireWakeLock(WakeLockType::PARTIAL, "UsbGadget.WakeLock");
+        gSuspendBlocker.reset(new std::optional<android::wakelock::WakeLock>(
+                android::wakelock::WakeLock::tryGet("UsbGadget.WakeLock")));
+        if (!gSuspendBlocker->has_value()) {
+            gSuspendBlocker.reset();
+            ALOGE("Failed to acquire UsbGadget.WakeLock");
+            return -1;
+        }
     }
     return 0;
 }
@@ -73,12 +74,7 @@ static int acquire_wake_lock() {
 static int release_wake_lock() {
     std::lock_guard<std::mutex> l{gSuspendMutex};
     if (gSuspendBlocker) {
-        auto ret = gSuspendBlocker->release();
-        if (!ret.isOk()) {
-            ALOGE("IWakeLock::release() call failed: %s", ret.description().c_str());
-        }
-        gSuspendBlocker.clear();
-        gSuspendBlocker = nullptr;
+        gSuspendBlocker.reset();
         return 0;
     }
     return -1;
