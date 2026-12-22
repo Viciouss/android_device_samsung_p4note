@@ -15,8 +15,10 @@ PRODUCT_PACKAGES += \
     wpa_supplicant \
     hostapd \
     wificond \
-    regulatory.db \
-    regulatory.db.p7s \
+
+PRODUCT_COPY_FILES += \
+    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/lib/firmware/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/lib/firmware/regulatory.db.p7s
 
 PRODUCT_PROPERTY_OVERRIDES += \
     wifi.interface=wlan0 \
