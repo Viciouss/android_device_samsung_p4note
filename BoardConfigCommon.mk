@@ -27,6 +27,13 @@ TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USES_MKE2FS := true
 BOARD_USES_VENDORIMAGE := true
 TARGET_COPY_OUT_VENDOR := vendor
+# There is no metadata partition, aconfigd keeps the feature flags in /metadata.
+# init.smdk4x12.rc creates the target as soon as /data is mounted.
+BOARD_ROOT_EXTRA_SYMLINKS += /data/metadata:/metadata
+
+# Sets ro.board.first_api_level, netbpfload only accepts 32-bit userspace on
+# kernel 6.2+ if the device launched with Android 13 or older
+BOARD_SHIPPING_API_LEVEL := 31
 
 ## kernel config
 TARGET_NO_KERNEL := false

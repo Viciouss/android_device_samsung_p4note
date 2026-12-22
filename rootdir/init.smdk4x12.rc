@@ -32,6 +32,8 @@ on early-fs
 on fs
     # non early mounts
     mount_all /vendor/etc/fstab.${ro.hardware} --late
+    # target of the /metadata symlink, must exist before post-fs (aconfigd)
+    mkdir /data/metadata 0771 root system
     swapon_all /vendor/etc/fstab.${ro.hardware}
     setprop ro.crypto.fuse_sdcard false
 
