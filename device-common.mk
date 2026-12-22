@@ -58,7 +58,7 @@ DEVICE_PACKAGE_OVERLAYS += \
 
 ## ueventd
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/rootdir/ueventd.common.rc:$(TARGET_COPY_OUT_VENDOR)/ueventd.rc \
+    $(LOCAL_PATH)/rootdir/ueventd.common.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
 
 ## hardware configs
 PRODUCT_COPY_FILES += \
