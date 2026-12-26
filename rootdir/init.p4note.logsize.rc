@@ -1,0 +1,10 @@
+# logd ignores [persist|ro].logd.size on this device type since Android 17,
+# so resize the buffers once it is up
+service p4note-logsize /system/bin/logcat -b main,system,crash -G 1M
+    user logd
+    group log
+    disabled
+    oneshot
+
+on property:logd.ready=true
+    start p4note-logsize

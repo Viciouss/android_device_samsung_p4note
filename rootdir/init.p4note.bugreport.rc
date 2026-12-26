@@ -1,0 +1,11 @@
+# Show "Bug report" in the power menu by default. Only applied while the
+# setting is unset, so turning it off sticks
+service p4note-bugreport-default /system/bin/sh -c "settings get secure bugreport_in_power_menu | grep -qx null && settings put secure bugreport_in_power_menu 1"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start p4note-bugreport-default

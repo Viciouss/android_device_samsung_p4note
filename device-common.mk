@@ -52,6 +52,11 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/rootdir/init.$(PRODUCT_PLATFORM).rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.$(PRODUCT_PLATFORM).rc \
     $(LOCAL_PATH)/rootdir/init.$(PRODUCT_PLATFORM).usb.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.$(PRODUCT_PLATFORM).usb.rc \
 
+## bigger log buffers and power menu entry for bug reports
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/rootdir/init.p4note.logsize.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.p4note.logsize.rc \
+    $(LOCAL_PATH)/rootdir/init.p4note.bugreport.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.p4note.bugreport.rc \
+
 ## overlay
 DEVICE_PACKAGE_OVERLAYS += \
     $(LOCAL_PATH)/overlay-common \
